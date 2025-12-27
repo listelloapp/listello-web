@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>海外購物清單 Phase 1</title>
+    <script src="https://unpkg.com/ml5@0.4.3/dist/ml5.min.js"></script>
+    <style>
+        :root {
+            --primary: #f6a623;
+            --primary-hover: #e59512;
+            --primary-light: rgba(246,166,35,0.16);
+            --accent: #f25b3f;
+            --bg: #fff6e5;
+            --surface: rgba(255,255,255,0.9);
+            --surface-strong: rgba(255,255,255,0.96);
+            --text: #4a2b1a;
+            --text-secondary: #8a6a4a;
+            --border: rgba(255,255,255,0.7);
+            --radius-lg: 14px;
+            --radius-md: 10px;
+            --shadow-soft: 0 14px 30px rgba(160, 110, 60, 0.22);
+            --shadow-light: 0 6px 16px rgba(160, 110, 60, 0.18);
+        }
+
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{
+            font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+            background:radial-gradient(circle at top left,#ffe9b8 0,#fff6e5 40%,#ffe3c2 100%);
+            color:var(--text);height:100vh;
+        }
+        .app{display:flex;height:100vh;padding:12px;gap:12px;backdrop-filter:blur(4px)}
+        .sidebar{
+            width:280px;background:var(--surface-strong);border-radius:var(--radius-lg);
+            padding:16px;box-shadow:var(--shadow-light);border:1px solid var(--border);
+            display:flex;flex-direction:column;
+        }
+        .sidebar-header{
+            font-size:18px;
+            font-weight:600;
+            margin-bottom:12px;
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+        }
+        .sidebar-section{
+            margin-bottom:10px;
+        }
+        .sidebar-section-header{
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+            margin-bottom:4px;
+        }
+        .sidebar-section-title{
+            font-size:12px;
+            color:#8a6a4a;
+        }
+        .list-group{
+            margin-top:2px;
+            min-height:14px;
+        }
+        .list-group.drag-over{
+            outline:2px dashed rgba(246,166,35,.7);
+            outline-offset:2px;
+        }
+        .list-item{
+            display:flex;justify-content:space-between;align-items:center;
+            padding:8px 10px;border-radius:var(--radius-md);cursor:pointer;
+            margin-bottom:6px;transition:background .2s,transform .1s;
+        }
+        .list-item:hover{background:var(--primary-light);transform:translateY(-1px)}
+        .list-item.active{
+            background:linear-gradient(135deg,#f6a623,#f68b1f);color:#fff;
+            box-shadow:0 6px 14px rgba(180,110,40,.35);
+        }
+        .list-item button{border:none;background:none;cursor:pointer;color:inherit}
+        .sidebar-footer{margin-top:auto;margin-top:16px}
+        .btn{
+            border:none;border-radius:var(--radius-md);padding:8px 10px;
+            font-size:14px;cursor:pointer;
+            white-space:nowrap;
+        }
+        .btn-primary{
+            background:linear-gradient(135deg,#f6a623,#f68b1f);color:#fff;width:100%;
+            box-shadow:0 8px 18px rgba(180,110,40,.35);
+        }
+        .btn-primary:hover{background:linear-gradient(135deg,#e59512,#f47c12)}
+        .btn-secondary{
+            background:rgba(255,255,255,.8);border:1px solid rgba(255,232,200,.9);
+        }
+        .main{
+            flex:1;background:var(--surface);border-radius:var(--radius-lg);
+            padding:16px;box-shadow:var(--shadow-soft);border:1px solid var(--border);
+            backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow-y:auto;
+        }
+        .content-header{
+            display:flex;justify-content:space-between;align-items:center;
+            padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.7);
+            margin-bottom:12px;gap:8px;
+        }
+        .content-header-left{flex:1}
+        .content-header-right{display:flex;gap:10px;align-items:center}
+        .list-title{
+            font-size:20px;font-weight:600;display:flex;align-items:center;gap:8px;
+        }
+        .progress-bar{
+            height:6px;background:rgba(255,240,210,.9);border-radius:3px;
+            overflow:hidden;margin-top:4px;
+        }
+        .progress-fill{height:100%;background:linear-gradient(90deg,#f6a623,#f68b1f)}
+        .progress-text{font-size:12px;color:var(--text-secondary)}
+        .reset-icon-wrap{
+            display:flex;
+            align-items:center;
+            cursor:pointer;
+        }
+        .category{margin-top:16px}
+        .category-header{
+            display:flex;justify-content:space-between;align-items:center;
+            background:rgba(255,255,255,.85);padding:8px 12px;border-radius:var(--radius-md);
+            cursor:pointer;user-select:none;border:1px solid rgba(255,232,200,.9);
+        }
+        .category-stats{font-size:12px;color:var(--text-secondary)}
+        .items-grid{
+            margin-top:8px;display:grid;
+            grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;
+            min-height:20px;
+        }
+        .items-grid.drag-over{
+            outline:2px dashed rgba(246,166,35,.7);
+            outline-offset:4px;
+        }
+        .item-card{
+            background:rgba(255,255,255,.96);border-radius:var(--radius-md);
+            padding:6px 6px 4px;box-shadow:0 4px 10px rgba(160,110,60,.2);
+            text-align:center;position:relative;border:1px solid rgba(255,232,200,.95);
+            cursor:pointer;transition:background .2s,opacity .2s;
+        }
+        .item-card.completed{
+            background:#f2f2f2;
+            opacity:.7;
+        }
+        .thumbnail{
+            width:100%;height:110px;margin:2px auto 0;border-radius:10px;
+            overflow:hidden;display:flex;align-items:center;justify-content:center;
+            background:var(--primary-light);font-size:18px;font-weight:600;
+            color:#fff;position:relative;
+        }
+        .thumbnail img{width:100%;height:100%;object-fit:cover}
+        .thumb-name-bar{
+            position:absolute;left:0;right:0;bottom:0;
+            padding:4px 6px 3px;font-size:11px;color:#fff;
+            background:linear-gradient(to top,rgba(0,0,0,.65),rgba(0,0,0,0));
+            text-overflow:ellipsis;white-space:nowrap;overflow:hidden;
+        }
+        .thumb-delete{
+            position:absolute;top:4px;right:4px;width:18px;height:18px;border-radius:999px;
+            border:none;background:rgba(0,0,0,.45);color:#fff;font-size:12px;
+            line-height:18px;cursor:pointer;
+        }
+        .thumb-delete:hover{background:rgba(0,0,0,.7)}
+
+        .icon-round-btn{
+            min-width:24px;
+            height:24px;
+            border-radius:999px;
+            border:none;
+            background:#d4d4d4;
+            color:#fff;
+            font-size:14px;
+            line-height:24px;
+            text-align:center;
+            cursor:pointer;
+            padding:0;
+            display:inline-flex;
+            align-items:center;
+            justify-content:center;
+            white-space:nowrap;
+        }
+        .icon-round-btn:hover{
+            background:#a3a3a3;
+        }
+
+        .icon-round-btn-lg{
+            min-width:40px;
+            height:32px;
+            border-radius:999px;
+            border:none;
+            background:#d4d4d4;
+            color:#fff;
+            font-size:13px;
+            display:inline-flex;
+            align-items:center;
+            justify-content:center;
+            gap:4px;
+            padding:0 12px;
+            cursor:pointer;
+            white-space:nowrap;
+        }
+        .icon-round-btn-lg:hover{
+            background:#a3a3a3;
+        }
+
+        .item-check{
+            position:absolute;
+            top:4px;
+            left:4px;
+            width:20px;
+            height:20px;
+            border-radius:999px;
+            border:2px solid rgba(246,166,35,.9);
+            background:rgba(255,255,255,.9);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            font-size:13px;
+            color:#fff;
+            cursor:pointer;
+            box-shadow:0 2px 5px rgba(0,0,0,.18);
+        }
+        .item-card.completed .item-check{
+            background:linear-gradient(135deg,#f6a623,#f68b1f);
+            border-color:transparent;
+        }
+        .item-card.completed .item-check::before{
+            content:"✓";
+        }
+
+        .item-prices{
+            margin-top:4px;font-size:11px;color:var(--text-secondary);line-height:1.3;
+        }
+        .item-prices strong{color:var(--accent)}
+        .empty-state{text-align:center;color:var(--text-secondary);padding:40px 0}
+        .modal{
+            position:fixed;inset:0;background:rgba(120,80,40,.25);
+            display:none;align-items:center;justify-content:center;z-index:50;
+            backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+        }
+        .modal.active{display:flex}
+        .modal-content{
+            background:rgba(255,255,255,.96);border-radius:var(--radius-lg);
+            padding:16px;width:95%;max-width:460px;max-height:90vh;overflow-y:auto;
+            box-shadow:var(--shadow-soft);border:1px solid rgba(255,232,200,.95);
+            backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+        }
+        .modal-title{font-size:18px;font-weight:600;margin-bottom:12px}
+        .form-group{margin-bottom:10px}
+        .form-label{font-size:13px;margin-bottom:4px}
+        .form-input,.form-select{
+            width:100%;padding:6px 8px;border-radius:var(--radius-md);
+            border:1px solid rgba(230,200,170,.9);font-size:13px;
+            background:rgba(255,255,255,.96);
+        }
+        .form-row{display:flex;gap:6px}
+        .modal-actions{
+            display:flex;
+            gap:8px;
+            margin-top:12px;
+            justify-content:flex-end;
+            flex-wrap:nowrap;
+        }
+        .store-row{
+            display:flex;gap:6px;margin-bottom:6px;align-items:center;
+        }
+        .store-row input{padding:4px 6px;font-size:12px}
+        .store-delete-btn{
+            border:none;background:transparent;color:var(--accent);
+            cursor:pointer;font-size:14px;
+        }
+        .add-store-btn{
+            border:1px dashed rgba(230,200,170,.9);background:rgba(255,255,255,.9);
+            border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer;
+            color:var(--text-secondary);
+        }
+        .add-store-btn:hover{border-color:var(--primary);color:var(--primary)}
+        @media(max-width:768px){
+            .app{flex-direction:column}
+            .sidebar{width:100%;height:160px;flex-shrink:0}
+            .content-header{flex-direction:column;align-items:flex-start}
+            .content-header-right{width:100%;justify-content:flex-end}
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <span>📋 我的清單</span>
+            <button class="icon-round-btn" type="button" onclick="addCustomGroup()">+</button>
+        </div>
+
+        <!-- 本國購物區塊 -->
+        <div class="sidebar-section" id="localSection">
+            <div class="sidebar-section-header" onclick="openNewListForMode('local')">
+                <span class="sidebar-section-title">本國購物</span>
+                <button class="icon-round-btn" type="button" onclick="event.stopPropagation();openNewListForMode('local')">+</button>
+            </div>
+            <div class="list-group" id="localListGroup"></div>
+        </div>
+
+        <!-- 旅遊購物區塊 -->
+        <div class="sidebar-section" id="travelSection">
+            <div class="sidebar-section-header" onclick="openNewListForMode('travel')">
+                <span class="sidebar-section-title">旅遊購物</span>
+                <button class="icon-round-btn" type="button" onclick="event.stopPropagation();openNewListForMode('travel')">+</button>
+            </div>
+            <div class="list-group" id="travelListGroup"></div>
+        </div>
+
+        <!-- 動態自訂大區塊會插在這裡 -->
+        <div id="customGroupContainer"></div>
+
+        <div class="sidebar-footer">
+            <button class="btn btn-primary" onclick="openListModal()">+ 新增清單</button>
+        </div>
+    </div>
+
+    <div class="main">
+        <div id="mainContent">
+            <div class="empty-state">
+                <div style="font-size:36px;">📝</div>
+                <p>請先在左邊新增一個清單</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新增清單 Modal -->
+<div class="modal" id="listModal">
+    <div class="modal-content">
+        <div class="modal-title">新增清單</div>
+        <div class="form-group">
+            <div class="form-label">清單名稱</div>
+            <input id="listNameInput" class="form-input" placeholder="例如：日本旅行清單或日常購物清單">
+        </div>
+        <div class="form-group">
+            <div class="form-label">圖示</div>
+            <select id="listEmojiInput" class="form-select">
+                <option>🛒 日常購物</option>
+                <option>✈️ 旅行清單</option>
+                <option>🏠 家用雜物</option>
+                <option>🎁 禮物清單</option>
+                <option>💊 藥妝採購</option>
+                <option>🧳 出差清單</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <div class="form-label">用途</div>
+            <select id="listModeInput" class="form-select" onchange="onListModeChange()">
+                <option value="local">本國購物</option>
+                <option value="travel">旅遊購物</option>
+            </select>
+        </div>
+
+        <div class="form-group" id="travelFields" style="display:none;">
+            <div class="form-label">旅遊國家與貨幣</div>
+            <div class="form-row">
+                <select id="listCountryInput" class="form-select" onchange="onCountryChange()">
+                    <option value="">請選擇國家</option>
+                    <option value="JP">日本</option>
+                    <option value="TW">台灣</option>
+                    <option value="KR">南韓</option>
+                    <option value="US">美國</option>
+                    <option value="EU">歐洲（歐元區）</option>
+                </select>
+                <select id="listCurrencyInput" class="form-select" style="flex:0 0 90px;">
+                    <option value="HKD">HKD</option>
+                    <option value="JPY">JPY</option>
+                    <option value="TWD">TWD</option>
+                    <option value="KRW">KRW</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeListModal()">取消</button>
+            <button class="btn btn-primary" onclick="createList()">建立</button>
+        </div>
+    </div>
+</div>
+
+<!-- 新增分類 Modal -->
+<div class="modal" id="categoryModal">
+    <div class="modal-content">
+        <div class="modal-title">新增分類</div>
+        <div class="form-group">
+            <div class="form-label">圖示（先選 icon）</div>
+            <select id="categoryEmojiInput" class="form-select" onchange="onCategoryEmojiChange()">
+                <option value="🏪 超市">🏪 超市</option>
+                <option value="🏥 藥房">🏥 藥房</option>
+                <option value="🍎 水果店">🍎 水果店</option>
+                <option value="🍞 麵包店">🍞 麵包店</option>
+                <option value="🥩 肉檔">🥩 肉檔</option>
+                <option value="🧀 乳製品">🧀 乳製品</option>
+                <option value="👚 衣服店">👚 衣服店</option>
+                <option value="👟 鞋店">👟 鞋店</option>
+                <option value="💄 美妝店">💄 美妝店</option>
+                <option value="💻 電器店">💻 電器店</option>
+                <option value="🧹 家品店">🧹 家品店</option>
+                <option value="📚 書店">📚 書店</option>
+                <option value="🛍️ 免稅店">🛍️ 免稅店</option>
+                <option value="🎁 紀念品店">🎁 紀念品店</option>
+                <option value="🏨 飯店周邊">🏨 飯店周邊</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <div class="form-label">分類名稱（可自行更改）</div>
+            <input id="categoryNameInput" class="form-input" placeholder="例如：藥房、超市">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeCategoryModal()">取消</button>
+            <button class="btn btn-primary" onclick="createCategory()">建立</button>
+        </div>
+    </div>
+</div>
+
+<!-- 新增 / 編輯項目 Modal -->
+<div class="modal" id="itemModal">
+    <div class="modal-content">
+        <div class="modal-title" id="itemModalTitle">新增項目</div>
+        <div class="form-group">
+            <div class="form-label">項目名稱</div>
+            <input id="itemNameInput" class="form-input" placeholder="例如：感冒藥A">
+        </div>
+        <div class="form-group">
+            <div class="form-label">分類</div>
+            <select id="itemCategorySelect" class="form-select"></select>
+        </div>
+        <div class="form-group">
+            <div class="form-label">當地價格（多間商店）</div>
+            <div class="form-row" style="margin-bottom:4px;">
+                <select id="localCurrencyInput" class="form-select" style="flex:0 0 70px;">
+                    <option value="¥">¥</option>
+                    <option value="$">$</option>
+                    <option value="€">€</option>
+                </select>
+                <span style="font-size:12px;color:var(--text-secondary);align-self:center;">貨幣（套用到下列表）</span>
+            </div>
+            <div id="storesContainer"></div>
+            <button type="button" class="add-store-btn" onclick="addStoreRow()">+ 新增商店價格</button>
+        </div>
+        <div class="form-group">
+            <div class="form-label">本國價格（例如：HK$）</div>
+            <input id="homePriceInput" class="form-input" type="number" placeholder="78">
+        </div>
+   <div class="form-group">
+    <div class="form-label">商品圖片</div>
+    <div style="display:flex;align-items:center;gap:6px;">
+        <input id="itemImageInput" type="file" accept="image/*"
+               onchange="onItemImageSelected(event)" style="flex:1;">
+        <!-- 重新辨識圖片按鈕（不清空檔案） -->
+       <button type="button"
+        class="icon-round-btn"
+        onclick="reclassifyCurrentImage()"
+        title="再次用 AI 辨識這張圖片"
+        style="font-size:18px;">
+    ⟳
+</button>
+    </div>
+    <img id="itemImagePreview" style="margin-top:6px;max-width:100%;border-radius:10px;display:none;">
+</div>
+        <div class="form-group">
+            <div class="form-label">AI 識別結果（可修改）</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+                <input id="aiSuggestNameInput" class="form-input" placeholder="等待圖片識別或自行輸入">
+                <button type="button" class="icon-round-btn" onclick="applyAISuggestName()" title="套用到項目名稱">✔</button>
+            </div>
+            
+            <div id="aiStatusText" style="font-size:12px;color:#8a6a4a;margin-top:4px;">
+                上載圖片後，系統會嘗試識別產品名稱。
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeItemModal()">取消</button>
+            <button class="btn btn-primary" onclick="saveItem()">儲存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ===== state 結構：在你原本 lists 基礎上，加 groupId & 自訂 groups =====
+    let raw = JSON.parse(localStorage.getItem('shoppingStateV5') || 'null');
+    if(!raw){
+        const old = JSON.parse(localStorage.getItem('shoppingState') || '{"lists":[],"currentListId":null}');
+        // 升級：為舊 list 補上 groupId（local / travel）
+        raw = {
+            groups: [
+                {id:'grp_local', name:'本國購物'},
+                {id:'grp_travel', name:'旅遊購物'}
+            ],
+            lists: (old.lists || []).map(l => ({
+                ...l,
+                groupId: l.mode === 'travel' ? 'grp_travel' : 'grp_local'
+            })),
+            currentListId: old.currentListId || null
+        };
+    }
+    let state = raw;
+
+    const exchangeRatesToHKD = { "¥": 0.055, "$": 7.8, "€": 8.5 };
+    let pendingItemCategoryId = null;
+    let editingItemRef = null; // {listId, catId, itemId}
+    let presetModeForNewList = null; // 'local' or 'travel'
+    let currentGroupForNewList = null; // 新增清單時，目標 group（可為 null）
+
+    const countryDefaultCurrency = {
+        JP: 'JPY',
+        TW: 'TWD',
+        KR: 'KRW',
+        US: 'USD',
+        EU: 'EUR'
+    }; // [web:524]
+
+    function saveState(){
+        localStorage.setItem('shoppingStateV5',JSON.stringify(state));
+    }
+    function renderApp(){renderGroupsAndLists();renderMain();}
+
+    // ===== 大區塊（group）相關 =====
+
+    function addCustomGroup(){
+        const name = prompt('請輸入新大區塊名稱：','其他清單');
+        if(!name) return;
+        const g = {id:'grp_'+Date.now().toString(36), name:name.trim()};
+        state.groups.push(g);
+        saveState();
+        renderApp();
+    }
+
+    function openNewListForMode(mode){
+        presetModeForNewList = mode; // 記住是從哪個大區塊打開
+        currentGroupForNewList = (mode === 'travel') ? 'grp_travel' : 'grp_local';
+        openListModal();
+    }
+
+    function openNewListForCustomGroup(groupId){
+        currentGroupForNewList = groupId;
+        // 自訂 group 預設當作本國購物，可再自行改 mode
+        presetModeForNewList = 'local';
+        openListModal();
+    }
+
+    // 左側：渲染所有 group + 對應清單，保持你原本樣式
+    function renderGroupsAndLists(){
+        // 先清空所有容器
+        const localGroup=document.getElementById('localListGroup');
+        const travelGroup=document.getElementById('travelListGroup');
+        const customContainer=document.getElementById('customGroupContainer');
+
+        localGroup.innerHTML='';
+        travelGroup.innerHTML='';
+        customContainer.innerHTML='';
+
+        const lists = state.lists || [];
+        if(!lists.length){
+            const empty = document.createElement('div');
+            empty.style.color='#8a6a4a';
+            empty.style.fontSize='13px';
+            empty.textContent='暫時沒有清單，請先建立一個。';
+            localGroup.appendChild(empty);
+            return;
+        }
+
+        // 1. 固定兩個：本國 / 旅遊（用 groupId 分配）
+        const locals = lists.filter(l => l.groupId === 'grp_local' || (!l.groupId && l.mode !== 'travel'));
+        const travels = lists.filter(l => l.groupId === 'grp_travel' || (!l.groupId && l.mode === 'travel'));
+
+        function makeListDiv(l){
+            const div=document.createElement('div');
+            div.className='list-item' + (state.currentListId===l.id?' active':'');
+            div.draggable = true;
+            div.dataset.listId = l.id;
+            div.onclick=()=>selectList(l.id);
+            div.ondblclick=()=>renameList(l.id);
+            div.ondragstart = onListDragStart;
+            div.innerHTML=`
+                <span>${l.emoji.split(' ')[0]} ${l.name}</span>
+                <button class="icon-round-btn" onclick="event.stopPropagation();deleteList('${l.id}')">✕</button>
+            `;
+            return div;
+        }
+
+        if(locals.length){
+            locals.forEach(l=>localGroup.appendChild(makeListDiv(l)));
+        }
+        if(travels.length){
+            travels.forEach(l=>travelGroup.appendChild(makeListDiv(l)));
+        }
+
+        // 讓本國 / 旅遊 group 支援 drop
+        localGroup.ondragover = ev => onListGroupDragOver(ev, 'grp_local');
+        localGroup.ondragleave = ev => onListGroupDragLeave(ev, 'grp_local');
+        localGroup.ondrop = ev => onListGroupDrop(ev, 'grp_local');
+
+        travelGroup.ondragover = ev => onListGroupDragOver(ev, 'grp_travel');
+        travelGroup.ondragleave = ev => onListGroupDragLeave(ev, 'grp_travel');
+        travelGroup.ondrop = ev => onListGroupDrop(ev, 'grp_travel');
+
+        // 2. 動態自訂 group（不顯示本國 / 旅遊那兩個）
+        const customGroups = state.groups.filter(g => g.id !== 'grp_local' && g.id !== 'grp_travel');
+        customGroups.forEach(g=>{
+            const sec = document.createElement('div');
+            sec.className = 'sidebar-section';
+            sec.innerHTML = `
+                <div class="sidebar-section-header">
+                    <span class="sidebar-section-title">${g.name}</span>
+                    <button class="icon-round-btn" type="button">+</button>
+                </div>
+                <div class="list-group" id="group-${g.id}"></div>
+            `;
+            const header = sec.querySelector('.sidebar-section-header');
+            const plusBtn = sec.querySelector('.icon-round-btn');
+            const groupDiv = sec.querySelector('.list-group');
+
+            header.onclick = (e)=>{
+                if(e.target === plusBtn) return;
+                openNewListForCustomGroup(g.id);
+            };
+            plusBtn.onclick = (e)=>{
+                e.stopPropagation();
+                openNewListForCustomGroup(g.id);
+            };
+
+            // drop 區
+            groupDiv.ondragover = ev => onListGroupDragOver(ev, g.id);
+            groupDiv.ondragleave = ev => onListGroupDragLeave(ev, g.id);
+            groupDiv.ondrop = ev => onListGroupDrop(ev, g.id);
+
+            // 填入該 group 的 lists
+            const groupLists = lists.filter(l=>l.groupId === g.id);
+            if(!groupLists.length){
+                const empty = document.createElement('div');
+                empty.style.fontSize='11px';
+                empty.style.color='#c0a185';
+                empty.textContent='拖拉清單到此，或按上方＋新增。';
+                groupDiv.appendChild(empty);
+            }else{
+                groupLists.forEach(l=>groupDiv.appendChild(makeListDiv(l)));
+            }
+
+            customContainer.appendChild(sec);
+        });
+
+        if(!locals.length && !travels.length && !customGroups.length){
+            const empty = document.createElement('div');
+            empty.style.color='#8a6a4a';
+            empty.style.fontSize='13px';
+            empty.textContent='暫時沒有清單，請先建立一個。';
+            localGroup.appendChild(empty);
+        }
+    }
+
+    // ===== 清單拖拉（list drag & drop） =====
+
+    let draggingListId = null;
+    function onListDragStart(ev){
+        const id = ev.currentTarget.dataset.listId;
+        draggingListId = id;
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', 'list:'+id);
+    }
+    function onListGroupDragOver(ev, groupId){
+        ev.preventDefault();
+        const el = (groupId === 'grp_local')
+            ? document.getElementById('localListGroup')
+            : (groupId === 'grp_travel'
+                ? document.getElementById('travelListGroup')
+                : document.getElementById('group-'+groupId));
+        if(el) el.classList.add('drag-over');
+    }
+    function onListGroupDragLeave(ev, groupId){
+        const el = (groupId === 'grp_local')
+            ? document.getElementById('localListGroup')
+            : (groupId === 'grp_travel'
+                ? document.getElementById('travelListGroup')
+                : document.getElementById('group-'+groupId));
+        if(el) el.classList.remove('drag-over');
+    }
+    function onListGroupDrop(ev, groupId){
+        ev.preventDefault();
+        const el = (groupId === 'grp_local')
+            ? document.getElementById('localListGroup')
+            : (groupId === 'grp_travel'
+                ? document.getElementById('travelListGroup')
+                : document.getElementById('group-'+groupId));
+        if(el) el.classList.remove('drag-over');
+        const data = ev.dataTransfer.getData('text/plain');
+        if(!data.startsWith('list:')) return;
+        const listId = data.split(':')[1];
+        const list = state.lists.find(l=>l.id===listId);
+        if(list && list.groupId !== groupId){
+            list.groupId = groupId;
+            // 同步 mode：拖去旅遊區就變 travel，拖回本國就變 local（你也可以改成不自動改）
+            if(groupId === 'grp_travel') list.mode = 'travel';
+            if(groupId === 'grp_local' && list.mode === 'travel') list.mode = 'local';
+            saveState();
+            renderApp();
+        }
+        draggingListId = null;
+    }
+
+    // ===== 新增清單 Modal（沿用你原本邏輯） =====
+
+    function onListModeChange(){
+        const mode = document.getElementById('listModeInput').value;
+        const travelFields = document.getElementById('travelFields');
+        if(mode === 'travel'){
+            travelFields.style.display = 'block';
+        }else{
+            travelFields.style.display = 'none';
+        }
+    }
+
+    function onCountryChange(){
+        const country = document.getElementById('listCountryInput').value;
+        const curSelect = document.getElementById('listCurrencyInput');
+        const def = countryDefaultCurrency[country];
+        if(def){
+            curSelect.value = def;
+        }
+    }
+
+    function openListModal(){
+        document.getElementById('listNameInput').value='';
+        document.getElementById('listEmojiInput').value = presetModeForNewList === 'travel'
+            ? '✈️ 旅行清單'
+            : '🛒 日常購物';
+
+        const modeInput = document.getElementById('listModeInput');
+        const travelFields = document.getElementById('travelFields');
+        const countryInput = document.getElementById('listCountryInput');
+        const curInput = document.getElementById('listCurrencyInput');
+
+        const initialMode = presetModeForNewList || 'local';
+        if(modeInput) modeInput.value = initialMode;
+
+        if(initialMode === 'travel'){
+            if(travelFields) travelFields.style.display = 'block';
+        }else{
+            if(travelFields) travelFields.style.display = 'none';
+        }
+
+        if(countryInput) countryInput.value = '';
+        if(curInput) curInput.value = initialMode === 'local' ? 'HKD' : 'JPY';
+
+        document.getElementById('listModal').classList.add('active');
+    }
+    function closeListModal(){
+        document.getElementById('listModal').classList.remove('active');
+        presetModeForNewList = null;
+        currentGroupForNewList = null;
+    }
+
+    // ===== List CRUD（沿用你原本的樣式） =====
+
+    function createList(){
+        const name=document.getElementById('listNameInput').value.trim();
+        const emoji=document.getElementById('listEmojiInput').value;
+        const mode=document.getElementById('listModeInput').value;
+        const country=document.getElementById('listCountryInput').value || null;
+        const baseCurrencySelect=document.getElementById('listCurrencyInput');
+        const baseCurrency = baseCurrencySelect.value || 'HKD';
+
+        if(!name){alert('請輸入清單名稱');return;}
+        if(mode === 'travel' && !country){
+            alert('請先選擇旅遊國家');
+            return;
+        }
+
+        const groupId =
+            currentGroupForNewList ||
+            (mode === 'travel' ? 'grp_travel' : 'grp_local');
+
+        const l={
+            id:Date.now().toString(),
+            name,
+            emoji,
+            mode,
+            country,
+            baseCurrency,
+            groupId,
+            categories:[]
+        };
+        state.lists.push(l);
+        state.currentListId=l.id;
+        saveState();
+        closeListModal();
+        renderApp();
+    }
+
+    function selectList(id){state.currentListId=id;saveState();renderApp();}
+    function deleteList(id){
+        if(!confirm('確定刪除此清單？'))return;
+        state.lists=state.lists.filter(l=>l.id!==id);
+        if(state.currentListId===id)state.currentListId=state.lists[0]?.id||null;
+        saveState();renderApp();
+    }
+    function resetCompleted(listId){
+        const list=state.lists.find(l=>l.id===listId);if(!list)return;
+        if(!confirm('確定要還原此清單內所有已買項目？'))return;
+        list.categories.forEach(c=>c.items.forEach(i=>i.completed=false));
+        list.categories.forEach(c=>sortItemsByCompleted(c));
+        saveState();renderApp();
+    }
+
+    function renameList(id){
+        const list = state.lists.find(l => l.id === id);
+        if(!list) return;
+        const currentName = list.name;
+        const newName = prompt('請輸入新的清單名稱：', currentName);
+        if(newName === null) return;
+        const trimmed = newName.trim();
+        if(!trimmed){
+            alert('名稱不能為空白');
+            return;
+        }
+        list.name = trimmed;
+        saveState();
+        renderApp();
+    }
+
+    // ===== Main 區（renderMain 保持原 layout） =====
+
+    function renderMain(){
+        const main=document.getElementById('mainContent');
+        const list=state.lists.find(l=>l.id===state.currentListId);
+        if(!list){
+            main.innerHTML=`<div class="empty-state"><div style="font-size:36px;">📝</div><p>請先在左邊選擇或建立一個清單</p></div>`;return;
+        }
+        const all=list.categories.flatMap(c=>c.items);
+        const total=all.length;
+        const done=all.filter(i=>i.completed).length;
+        const progress=total?Math.round(done/total*100):0;
+
+        const modeLabel = list.mode === 'travel'
+            ? (list.country ? `旅遊：${list.country} · 貨幣：${list.baseCurrency}` : `旅遊清單 · 貨幣：${list.baseCurrency||'HKD'}`)
+            : `本國購物 · 貨幣：${list.baseCurrency||'HKD'}`;
+
+        let html=`
+        <div class="content-header">
+            <div class="content-header-left">
+                <div class="list-title">${list.emoji.split(' ')[0]} ${list.name}</div>
+                <div class="progress-text">${done}/${total} 已完成 · ${modeLabel}</div>
+                <div class="progress-bar"><div class="progress-fill" style="width:${progress}%;"></div></div>
+            </div>
+            <div class="content-header-right">
+                <div class="reset-icon-wrap" onclick="resetCompleted('${list.id}')">
+                    <button type="button" class="icon-round-btn-lg">
+                        <span>↺</span>
+                        <span>還原</span>
+                    </button>
+                </div>
+                <button class="btn btn-secondary" onclick="openCategoryModal()">+ 分類</button>
+                <button class="btn btn-primary" onclick="openItemModal()">+ 項目</button>
+            </div>
+        </div>`;
+        if(!list.categories.length){
+            html+=`<div class="empty-state"><p>此清單暫未有分類，請先新增分類。</p></div>`;
+        }else{
+            list.categories.forEach(cat=>{
+                html+=`
+                <div class="category">
+                    <div class="category-header"
+                         onclick="toggleCategory('${list.id}','${cat.id}')"
+                         ondblclick="event.stopPropagation();renameCategory('${list.id}','${cat.id}')">
+                        <span>${cat.emoji.split(' ')[0]} ${cat.name}</span>
+                        <span style="display:flex;align-items:center;gap:6px;">
+                            <span class="category-stats">${cat.items.filter(i=>i.completed).length}/${cat.items.length}</span>
+                            <button
+                                type="button"
+                                class="icon-round-btn"
+                                onclick="event.stopPropagation();openItemModalForCategory('${cat.id}')"
+                            >+</button>
+                        </span>
+                    </div>
+                    <div class="items-grid"
+                         id="items-${cat.id}"
+                         style="display:${cat.collapsed?'none':'grid'};"
+                         ondragover="onItemsDragOver(event,'${list.id}','${cat.id}')"
+                         ondragleave="onItemsDragLeave(event,'${list.id}','${cat.id}')"
+                         ondrop="onItemsDrop(event,'${list.id}','${cat.id}')">`;
+                cat.items.forEach(item=>{
+                    html+=renderItemCard(list.id,cat.id,item);
+                });
+                html+=`</div></div>`;
+            });
+        }
+        main.innerHTML=html;
+    }
+
+    function getLowestStore(item){
+        if(!item.stores||!item.stores.length)return null;
+        return item.stores.reduce((m,s)=>(s.price||0)<(m.price||Infinity)?s:m,item.stores[0]);
+    }
+
+    function renderItemCard(listId,catId,item){
+        const cur=item.localCurrency||"¥";
+        const lowest=getLowestStore(item);
+        const home=item.homePrice||0;
+        const rate=exchangeRatesToHKD[cur]||0;
+        const localAmt=lowest?lowest.price||0:0;
+        const converted=rate?Math.round(localAmt*rate):0;
+        const diff=home?Math.round((home-converted)/home*100):0;
+        let diffText='';
+        if(home&&converted){
+            if(diff>0)diffText=`比本國便宜 ${diff}%`;
+            else if(diff<0)diffText=`比本國貴 ${Math.abs(diff)}%`;
+        }
+        const storeLine=lowest
+            ?`${cur}${lowest.price}（${lowest.name||'未命名商店'}，最低）`
+            :'未填當地價';
+        const thumb=item.image
+            ?`<img src="${item.image}">`
+            :`<div style="background:${pickColor(item.name)};width:100%;height:100%;display:flex;align-items:center;justify-content:center;">${item.name.slice(0,2)}</div>`;
+        return `
+        <div class="item-card ${item.completed?'completed':''}"
+             onclick="openEditItemModal('${listId}','${catId}','${item.id}')"
+             draggable="true"
+             data-list-id="${listId}"
+             data-cat-id="${catId}"
+             data-item-id="${item.id}"
+             ondragstart="onItemDragStart(event)">
+            <div class="thumbnail">
+                ${thumb}
+                <div class="item-check" onclick="toggleItemCompleted(event,'${listId}','${catId}','${item.id}')"></div>
+                <div class="thumb-name-bar">${item.name}</div>
+                <button class="thumb-delete" onclick="event.stopPropagation();confirmDeleteItem('${listId}','${catId}','${item.id}')">✕</button>
+            </div>
+            <div class="item-prices">
+                <div>${storeLine}</div>
+                <div>${converted?`≈ HK$${converted}`:''}</div>
+                <div>${home?`本國：HK$${home}`:''}</div>
+                <div><strong>${diffText}</strong></div>
+            </div>
+        </div>`;
+    }
+
+    function pickColor(name){
+        const colors=['#f6a623','#f68b1f','#f25b3f','#f78da7','#ff7f50','#ff6b6b'];
+        let sum=0;for(const ch of name)sum+=ch.charCodeAt(0);
+        return colors[sum%colors.length];
+    }
+
+    // ===== Category 保持原實作 =====
+
+    function openCategoryModal(){
+        const list=state.lists.find(l=>l.id===state.currentListId);
+        if(!list){alert('請先選擇清單');return;}
+        const sel=document.getElementById('categoryEmojiInput');
+        document.getElementById('categoryNameInput').value=extractName(sel.value);
+        document.getElementById('categoryModal').classList.add('active');
+    }
+    function closeCategoryModal(){document.getElementById('categoryModal').classList.remove('active');}
+    function onCategoryEmojiChange(){
+        const v=document.getElementById('categoryEmojiInput').value;
+        document.getElementById('categoryNameInput').value=extractName(v);
+    }
+    function extractName(v){return v.trim().substring(2).trim();}
+    function createCategory(){
+        const list=state.lists.find(l=>l.id===state.currentListId);if(!list)return;
+        const full=document.getElementById('categoryEmojiInput').value;
+        const emojiOnly=full.split(' ')[0];
+        const nameInput=document.getElementById('categoryNameInput').value.trim();
+        const name=nameInput||extractName(full);
+        if(!name){alert('請輸入分類名稱');return;}
+        const cat={id:Date.now().toString(),name,emoji:emojiOnly+' '+name,items:[],collapsed:false};
+        list.categories.push(cat);saveState();closeCategoryModal();openItemModalForCategory(cat.id);
+    }
+    function toggleCategory(listId,catId){
+        const list=state.lists.find(l=>l.id===listId);
+        const cat=list.categories.find(c=>c.id===catId);
+        cat.collapsed=!cat.collapsed;saveState();renderApp();
+    }
+    function renameCategory(listId, catId){
+        const list = state.lists.find(l => l.id === listId);
+        if(!list) return;
+        const cat = list.categories.find(c => c.id === catId);
+        if(!cat) return;
+
+        const currentName = cat.name;
+        const newName = prompt('請輸入新的分類名稱：', currentName);
+        if(newName === null) return;
+        const trimmed = newName.trim();
+        if(!trimmed){
+            alert('名稱不能為空白');
+            return;
+        }
+
+        cat.name = trimmed;
+        const emojiOnly = cat.emoji.split(' ')[0];
+        cat.emoji = emojiOnly + ' ' + trimmed;
+
+        saveState();
+        renderApp();
+    }
+
+    // ===== Item 拖拉：分類之間搬家 =====
+
+    let draggingItemRef = null;
+    function onItemDragStart(ev){
+        const t = ev.currentTarget;
+        draggingItemRef = {
+            listId: t.dataset.listId,
+            catId: t.dataset.catId,
+            itemId: t.dataset.itemId
+        };
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', 'item:'+draggingItemRef.listId+':'+draggingItemRef.catId+':'+draggingItemRef.itemId);
+    }
+    function onItemsDragOver(ev,listId,catId){
+        ev.preventDefault();
+        const grid = document.getElementById('items-'+catId);
+        if(grid) grid.classList.add('drag-over');
+    }
+    function onItemsDragLeave(ev,listId,catId){
+        const grid = document.getElementById('items-'+catId);
+        if(grid) grid.classList.remove('drag-over');
+    }
+    function onItemsDrop(ev,listId,catId){
+        ev.preventDefault();
+        const grid = document.getElementById('items-'+catId);
+        if(grid) grid.classList.remove('drag-over');
+        const data = ev.dataTransfer.getData('text/plain');
+        if(!data.startsWith('item:')) return;
+        const parts = data.split(':');
+        const srcListId = parts[1];
+        const srcCatId = parts[2];
+        const itemId = parts[3];
+        const srcList = state.lists.find(l=>l.id===srcListId);
+        const srcCat = srcList.categories.find(c=>c.id===srcCatId);
+        const item = srcCat.items.find(i=>i.id===itemId);
+        if(!item) return;
+        if(srcCatId !== catId){
+            srcCat.items = srcCat.items.filter(i=>i.id!==itemId);
+            const dstList = state.lists.find(l=>l.id===listId);
+            const dstCat = dstList.categories.find(c=>c.id===catId);
+            dstCat.items.push(item);
+            sortItemsByCompleted(dstCat);
+            sortItemsByCompleted(srcCat);
+            saveState();
+            renderApp();
+        }
+        draggingItemRef = null;
+    }
+
+    // ===== Item modal & CRUD（完全沿用你原本） =====
+
+    function clearStores(){document.getElementById('storesContainer').innerHTML='';}
+    function addStoreRow(name='',price=''){
+        const c=document.getElementById('storesContainer');
+        const id=Date.now().toString()+Math.random().toString(16).slice(2);
+        const div=document.createElement('div');
+        div.className='store-row';div.dataset.id=id;
+        div.innerHTML=`
+            <input type="text" class="form-input" style="flex:1;" placeholder="商店名稱" value="${name}">
+            <input type="number" class="form-input" style="flex:0 0 90px;" placeholder="價格" value="${price}">
+            <button type="button" class="store-delete-btn" onclick="removeStoreRow('${id}')">✕</button>`;
+        c.appendChild(div);
+    }
+    function removeStoreRow(id){
+        const c=document.getElementById('storesContainer');
+        const row=Array.from(c.children).find(r=>r.dataset.id===id);
+        if(row)c.removeChild(row);
+    }
+    function gatherStoresFromUI(){
+        const rows=Array.from(document.getElementById('storesContainer').children);
+        return rows.map(r=>{
+            const ins=r.querySelectorAll('input');
+            return {name:ins[0].value.trim(),price:parseFloat(ins[1].value)||0};
+        }).filter(s=>s.name||s.price);
+    }
+
+    function openItemModal(){
+        const list=state.lists.find(l=>l.id===state.currentListId);
+        if(!list){alert('請先選擇清單');return;}
+        if(!list.categories.length){alert('請先建立至少一個分類');return;}
+        const sel=document.getElementById('itemCategorySelect');
+        sel.innerHTML=list.categories.map(c=>`<option value="${c.id}">${c.emoji.split(' ')[0]} ${c.name}</option>`).join('');
+        if(pendingItemCategoryId)sel.value=pendingItemCategoryId;
+        document.getElementById('itemModalTitle').textContent='新增項目';
+        document.getElementById('itemNameInput').value='';
+        document.getElementById('localCurrencyInput').value='¥';
+        document.getElementById('homePriceInput').value='';
+        document.getElementById('itemImageInput').value='';
+        clearStores();addStoreRow();
+        editingItemRef=null;
+        document.getElementById('itemModal').classList.add('active');
+    }
+    function openItemModalForCategory(catId){pendingItemCategoryId=catId;openItemModal();}
+
+    function openEditItemModal(listId,catId,itemId){
+        const list=state.lists.find(l=>l.id===listId);
+        const cat=list.categories.find(c=>c.id===catId);
+        const item=cat.items.find(i=>i.id===itemId);
+        editingItemRef={listId,catId,itemId};
+        const sel=document.getElementById('itemCategorySelect');
+        sel.innerHTML=list.categories.map(c=>`<option value="${c.id}">${c.emoji.split(' ')[0]} ${c.name}</option>`).join('');
+        sel.value=catId;
+        document.getElementById('itemModalTitle').textContent='編輯項目';
+        document.getElementById('itemNameInput').value=item.name;
+        document.getElementById('localCurrencyInput').value=item.localCurrency||'¥';
+        document.getElementById('homePriceInput').value=item.homePrice||'';
+        document.getElementById('itemImageInput').value='';
+        clearStores();
+        (item.stores||[]).forEach(s=>addStoreRow(s.name,s.price));
+        if(!item.stores||!item.stores.length)addStoreRow();
+        document.getElementById('itemModal').classList.add('active');
+    }
+
+    function closeItemModal(){
+        document.getElementById('itemModal').classList.remove('active');
+        pendingItemCategoryId=null;editingItemRef=null;
+    }
+
+    function saveItem(){
+        const list=state.lists.find(l=>l.id===state.currentListId);if(!list)return;
+        const name=document.getElementById('itemNameInput').value.trim();
+        const catId=document.getElementById('itemCategorySelect').value;
+        const cat=list.categories.find(c=>c.id===catId);
+        if(!name){alert('請輸入項目名稱');return;}
+        const cur=document.getElementById('localCurrencyInput').value;
+        const stores=gatherStoresFromUI();
+        const homePrice=parseFloat(document.getElementById('homePriceInput').value)||0;
+        if(!stores.length){
+            if(!confirm('尚未輸入任何商店價格，是否繼續儲存？'))return;
+        }
+        const fileInput=document.getElementById('itemImageInput');
+        const file=fileInput.files[0];
+        const apply=(img)=>{
+            if(editingItemRef){
+                const l=state.lists.find(l=>l.id===editingItemRef.listId);
+                let c=l.categories.find(c=>c.id===editingItemRef.catId);
+                let it=c.items.find(i=>i.id===editingItemRef.itemId);
+                if(catId!==editingItemRef.catId){
+                    c.items=c.items.filter(i=>i.id!==editingItemRef.itemId);
+                    c=cat;
+                    it={id:editingItemRef.itemId,completed:false};
+                    c.items.push(it);
+                }
+                it.name=name;
+                it.localCurrency=cur;
+                it.stores=stores;
+                it.homePrice=homePrice;
+                if(img)it.image=img;
+            }else{
+                const it={
+                    id:Date.now().toString(),
+                    name,
+                    completed:false,
+                    image:img||null,
+                    localCurrency:cur,
+                    stores,
+                    homePrice
+                };
+                cat.items.push(it);
+            }
+            sortItemsByCompleted(cat);
+            saveState();closeItemModal();renderApp();
+        };
+        if(file){
+            const r=new FileReader();
+            r.onload=e=>apply(e.target.result);
+            r.readAsDataURL(file);
+        }else{
+            const existingImg=(editingItemRef
+                ?(()=>{const l=state.lists.find(l=>l.id===editingItemRef.listId);
+                        const c=l.categories.find(c=>c.id===editingItemRef.catId);
+                        const it=c.items.find(i=>i.id===editingItemRef.itemId);
+                        return it.image||null;})()
+                :null);
+            apply(existingImg);
+        }
+    }
+
+    function sortItemsByCompleted(cat){
+        cat.items = cat.items
+            .map((item, index) => ({ item, index }))
+            .sort((a, b) => {
+                if (a.item.completed === b.item.completed) {
+                    return a.index - b.index;
+                }
+                return a.item.completed ? 1 : -1;
+            })
+            .map(x => x.item);
+    }
+
+    function toggleItemCompleted(event,listId,catId,itemId){
+        event.stopPropagation();
+        const list=state.lists.find(l=>l.id===listId);
+        const cat=list.categories.find(c=>c.id===catId);
+        const item=cat.items.find(i=>i.id===itemId);
+        item.completed=!item.completed;
+        sortItemsByCompleted(cat);
+        saveState();renderApp();
+    }
+
+    function confirmDeleteItem(listId,catId,itemId){
+        if(!confirm('確定刪除此項目？'))return;
+        const list=state.lists.find(l=>l.id===listId);
+        const cat=list.categories.find(c=>c.id===catId);
+        cat.items=cat.items.filter(i=>i.id!==itemId);
+        saveState();renderApp();
+    }
+     // ===== AI 辨識（新版：可多次重試，不會卡死） =====
+
+    let aiClassifier = null;
+    let aiModelReady = false;
+    let aiIsClassifying = false;
+
+    // 確保模型已載入（只初始化一次）
+    function ensureAIModel() {
+        if (aiClassifier || aiModelReady) return;
+        const statusEl = document.getElementById('aiStatusText');
+        if (statusEl) statusEl.textContent = '正在載入 AI 模型，大約需數秒…';
+        aiClassifier = ml5.imageClassifier('MobileNet', () => {
+            aiModelReady = true;
+            const el = document.getElementById('aiStatusText');
+            if (el) el.textContent = '模型已就緒，上載圖片後會自動嘗試識別。';
+        });
+    }
+
+    // 使用者選擇圖片時觸發
+function onItemImageSelected(event){
+    const file = event.target.files && event.target.files[0];
+    const statusEl = document.getElementById('aiStatusText');
+    const aiInput = document.getElementById('aiSuggestNameInput');
+    const preview = document.getElementById('itemImagePreview');
+
+    if (!file){
+        if (statusEl) statusEl.textContent = '未選擇圖片。';
+        if (aiInput) aiInput.value = '';
+        if (preview){
+            preview.src = '';
+            preview.style.display = 'none';
+        }
+        return;
+    }
+
+    // 每次選新圖片，重設顯示與輸入框
+    if (statusEl) statusEl.textContent = 'AI 正在分析圖片…';
+    if (aiInput) aiInput.value = '';
+
+    ensureAIModel();
+
+    const reader = new FileReader();
+    reader.onload = function(e){
+        const dataUrl = e.target.result;
+
+        // 1）更新畫面上的預覽圖（給使用者看 & 之後 reclassify 用）
+        if (preview){
+            preview.src = dataUrl;
+            preview.style.display = 'block';
+        }
+
+        // 2）建立一個 Image 物件給 MobileNet 用
+        const img = new Image();
+        img.onload = function(){
+            if (!aiClassifier || !aiModelReady){
+                if (statusEl) statusEl.textContent = '模型尚未完全載入，請稍候再試一次。';
+                return;
+            }
+            if (aiIsClassifying){
+                if (statusEl) statusEl.textContent = '上一張圖片仍在分析中，請稍候…';
+                return;
+            }
+
+            aiIsClassifying = true;
+            aiClassifier.classify(img, (err, results) => {
+                aiIsClassifying = false;
+
+                if (err){
+                    console.error(err);
+                    if (statusEl) statusEl.textContent = '識別失敗，可以手動輸入名稱。';
+                    return;
+                }
+                if (!results || !results.length){
+                    if (statusEl) statusEl.textContent = '沒有得到識別結果，可以手動輸入名稱。';
+                    return;
+                }
+
+                const top = results[0];
+                const label = top.label || '';
+                const conf = top.confidence ? Math.round(top.confidence * 100) : null;
+
+                if (!label){
+                    if (statusEl) statusEl.textContent = '結果名稱為空，可以手動輸入。';
+                    return;
+                }
+
+                const aiInput2 = document.getElementById('aiSuggestNameInput');
+                if (aiInput2){
+                    aiInput2.value = label;
+                }
+                if (statusEl){
+                    if (conf !== null){
+                        statusEl.textContent =
+                            `AI 識別結果：${label}（信心度約 ${conf}%）。請確認或自行修改。`;
+                    } else {
+                        statusEl.textContent =
+                            `AI 識別結果：${label}。請確認或自行修改。`;
+                    }
+                }
+            });
+        };
+        img.onerror = function(){
+            if (statusEl) statusEl.textContent = '圖片載入失敗，可以手動輸入名稱。';
+        };
+        img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+}
+
+
+    function applyAISuggestName(){
+    const aiInput = document.getElementById('aiSuggestNameInput');
+    const nameInput = document.getElementById('itemNameInput');
+    if(!aiInput || !nameInput) return;
+    const v = aiInput.value.trim();
+    if(!v){
+        alert('目前沒有 AI 識別結果，可以先上載圖片或手動輸入。');
+        return;
+    }
+    nameInput.value = v;
+}
+
+// 再次用 AI 辨識目前預覽中的圖片（不清空檔案）
+function reclassifyCurrentImage(){
+    const preview = document.getElementById('itemImagePreview');
+    const statusEl = document.getElementById('aiStatusText');
+    const aiInput = document.getElementById('aiSuggestNameInput');
+
+    if (!preview || !preview.src || preview.style.display === 'none') {
+        if (statusEl) statusEl.textContent = '目前沒有圖片可辨識，請先上載圖片。';
+        return;
+    }
+
+    // 重設顯示
+    if (statusEl) statusEl.textContent = 'AI 正在重新分析圖片…';
+    if (aiInput) aiInput.value = '';
+
+    // 確保模型已載入
+    ensureAIModel();
+    if (!aiClassifier || !aiModelReady){
+        if (statusEl) statusEl.textContent = '模型尚未完全載入，請稍候再試。';
+        return;
+    }
+    if (aiIsClassifying){
+        if (statusEl) statusEl.textContent = '上一輪分析尚未完成，請稍候…';
+        return;
+    }
+
+    aiIsClassifying = true;
+    aiClassifier.classify(preview, (err, results) => {
+        aiIsClassifying = false;
+
+        if (err){
+            console.error(err);
+            if (statusEl) statusEl.textContent = '重新識別失敗，可以手動輸入名稱。';
+            return;
+        }
+        if (!results || !results.length){
+            if (statusEl) statusEl.textContent = '沒有得到新的識別結果，可以手動輸入名稱。';
+            return;
+        }
+
+        const top = results[0];
+        const label = top.label || '';
+        const conf = top.confidence ? Math.round(top.confidence * 100) : null;
+
+        if (!label){
+            if (statusEl) statusEl.textContent = '結果名稱為空，可以手動輸入。';
+            return;
+        }
+
+        if (aiInput){
+            aiInput.value = label;
+        }
+        if (statusEl){
+            if (conf !== null){
+                statusEl.textContent =
+                    `AI 重新識別：${label}（信心度約 ${conf}%）。請確認或自行修改。`;
+            } else {
+                statusEl.textContent =
+                    `AI 重新識別：${label}。請確認或自行修改。`;
+            }
+        }
+    });
+}
+
+renderApp();
+
+</script>
+</body>
+</html>
